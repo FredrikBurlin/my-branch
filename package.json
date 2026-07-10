@@ -1,0 +1,205 @@
+{
+  "name": "my-branch",
+  "displayName": "My Branch",
+  "description": "Instantly see every file changed on your current branch — committed, staged, unstaged, and untracked — in a clean sidebar view.",
+  "version": "0.1.0",
+  "publisher": "nordiccloudlabs",
+  "license": "MIT",
+  "galleryBanner": {
+    "color": "#1e1e2e",
+    "theme": "dark"
+  },
+  "keywords": [
+    "git",
+    "branch",
+    "diff",
+    "files",
+    "changed",
+    "source control",
+    "scm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FredrikBurlin/my-branch"
+  },
+  "bugs": {
+    "url": "https://github.com/FredrikBurlin/my-branch/issues"
+  },
+  "homepage": "https://github.com/FredrikBurlin/my-branch#readme",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": ["SCM Providers", "Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "my-branch",
+          "title": "My Branch",
+          "icon": "resources/icon-activity-bar.svg"
+        }
+      ]
+    },
+    "views": {
+      "my-branch": [
+        {
+          "id": "myBranch.filesView",
+          "name": "My Branch",
+          "contextualTitle": "My Branch"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "myBranch.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.setViewFlat",
+        "title": "Switch to Flat List",
+        "icon": "$(list-flat)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.setViewTree",
+        "title": "Switch to Folder Tree",
+        "icon": "$(list-tree)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.showDeleted",
+        "title": "Show Deleted Files",
+        "icon": "$(eye)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.hideDeleted",
+        "title": "Hide Deleted Files",
+        "icon": "$(eye-closed)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.openToSide",
+        "title": "Open to the Side",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.revealInExplorer",
+        "title": "Reveal in Explorer View",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.revealInOS",
+        "title": "Reveal in Finder",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.copyPath",
+        "title": "Copy Path",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.copyRelativePath",
+        "title": "Copy Relative Path",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.renameFile",
+        "title": "Rename...",
+        "category": "My Branch"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "myBranch.refresh",
+          "when": "view == myBranch.filesView",
+          "group": "navigation@3"
+        },
+        {
+          "command": "myBranch.setViewTree",
+          "when": "view == myBranch.filesView && myBranch:viewMode == flat",
+          "group": "navigation@2"
+        },
+        {
+          "command": "myBranch.setViewFlat",
+          "when": "view == myBranch.filesView && myBranch:viewMode == tree",
+          "group": "navigation@2"
+        },
+        {
+          "command": "myBranch.showDeleted",
+          "when": "view == myBranch.filesView && myBranch:showDeleted == false",
+          "group": "navigation@1"
+        },
+        {
+          "command": "myBranch.hideDeleted",
+          "when": "view == myBranch.filesView && myBranch:showDeleted == true",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "myBranch.openToSide",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "navigation@1"
+        },
+        {
+          "command": "myBranch.revealInExplorer",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "navigation@2"
+        },
+        {
+          "command": "myBranch.revealInOS",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "navigation@3"
+        },
+        {
+          "command": "myBranch.copyPath",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "copy@1"
+        },
+        {
+          "command": "myBranch.copyRelativePath",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "copy@2"
+        },
+        {
+          "command": "myBranch.renameFile",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "modify@1"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "myBranch.filesView",
+        "contents": "No git repository found in the current workspace.\n[Open Folder](command:vscode.openFolder)",
+        "when": "myBranch:noRepo"
+      }
+    ],
+    "configuration": {
+      "title": "My Branch",
+      "properties": {
+        "myBranch.upstream": {
+          "type": "string",
+          "default": "",
+          "description": "Override the upstream branch for merge-base calculation (e.g. 'origin/main'). Leave empty for auto-detection."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.93.0",
+    "typescript": "^5.4.0"
+  }
+}

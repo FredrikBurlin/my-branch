@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">
+  <!-- Branch node top -->
+  <circle cx="4" cy="3" r="1.5" fill="#C5C5C5"/>
+  <!-- Branch node bottom -->
+  <circle cx="4" cy="13" r="1.5" fill="#C5C5C5"/>
+  <!-- Branch tip right -->
+  <circle cx="12" cy="6" r="1.5" fill="#C5C5C5"/>
+  <!-- Vertical stem -->
+  <line x1="4" y1="4.5" x2="4" y2="11.5" stroke="#C5C5C5" stroke-width="1.5"/>
+  <!-- Curve to right branch -->
+  <path d="M4 4.5 Q4 6 12 6" stroke="#C5C5C5" stroke-width="1.5" fill="none"/>
+  <!-- Files indicator lines -->
+  <line x1="7" y1="9" x2="13" y2="9" stroke="#C5C5C5" stroke-width="1.2" stroke-linecap="round"/>
+  <line x1="7" y1="11.5" x2="11" y2="11.5" stroke="#C5C5C5" stroke-width="1.2" stroke-linecap="round"/>
+</svg>
