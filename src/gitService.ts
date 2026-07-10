@@ -14,42 +14,67 @@ async function git(args: string[], cwd: string): Promise<string> {
   }
 }
 
-// Cache merge base per workspace root, keyed by HEAD commit hash
-const mergeBaseCache = new Map<string, { head: string; mergeBase: string }>();
+export interface MergeBaseResult {
+  mergeBase: string;
+  label: string;
+}
 
-export async function getMergeBase(workspaceRoot: string, upstreamOverride?: string): Promise<string | null> {
+// Cache merge base per workspace root, keyed by HEAD commit hash
+const mergeBaseCache = new Map<string, { head: string; result: MergeBaseResult }>();
+
+export async function getMergeBase(workspaceRoot: string, upstreamOverride?: string): Promise<MergeBaseResult | null> {
   const head = await git(['rev-parse', 'HEAD'], workspaceRoot);
   if (!head) return null;
 
   const cached = mergeBaseCache.get(workspaceRoot);
-  if (cached && cached.head === head) return cached.mergeBase;
+  if (cached && cached.head === head) return cached.result;
 
   let mergeBase = '';
+  let label = '';
 
   if (upstreamOverride) {
     mergeBase = await git(['merge-base', 'HEAD', upstreamOverride], workspaceRoot);
+    if (mergeBase) label = upstreamOverride;
   }
 
   if (!mergeBase) {
     mergeBase = await git(['merge-base', 'HEAD', '@{u}'], workspaceRoot);
+    if (mergeBase) {
+      label = (await git(['rev-parse', '--abbrev-ref', '@{u}'], workspaceRoot)) || '@{u}';
+    }
   }
 
   if (!mergeBase) {
     mergeBase = await git(['merge-base', 'HEAD', 'main'], workspaceRoot);
+    if (mergeBase) label = 'main';
   }
 
   if (!mergeBase) {
     mergeBase = await git(['merge-base', 'HEAD', 'master'], workspaceRoot);
+    if (mergeBase) label = 'master';
   }
 
   if (!mergeBase) {
     mergeBase = await git(['merge-base', 'HEAD', 'develop'], workspaceRoot);
+    if (mergeBase) label = 'develop';
   }
 
   if (!mergeBase) return null;
 
-  mergeBaseCache.set(workspaceRoot, { head, mergeBase });
-  return mergeBase;
+  const result: MergeBaseResult = { mergeBase, label };
+  mergeBaseCache.set(workspaceRoot, { head, result });
+  return result;
+}
+
+export async function listBranches(workspaceRoot: string): Promise<string[]> {
+  const out = await git(
+    ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads/', 'refs/remotes/'],
+    workspaceRoot
+  );
+  return out
+    .split('\n')
+    .map((b) => b.trim())
+    .filter((b) => b && !b.endsWith('/HEAD'));
 }
 
 export function invalidateMergeBaseCache(workspaceRoot: string): void {
@@ -89,6 +114,11 @@ function parseNameStatus(output: string, workspaceRoot: string): BranchFile[] {
   return files;
 }
 
+export interface BranchFilesResult {
+  files: BranchFile[];
+  label: string | null;
+}
+
 async function getCommittedFiles(workspaceRoot: string, mergeBase: string): Promise<BranchFile[]> {
   const out = await git(['diff', '--name-status', `${mergeBase}..HEAD`], workspaceRoot);
   return parseNameStatus(out, workspaceRoot);
@@ -116,11 +146,11 @@ async function getUntrackedFiles(workspaceRoot: string): Promise<BranchFile[]> {
     }));
 }
 
-export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: string): Promise<BranchFile[]> {
-  const mergeBase = await getMergeBase(workspaceRoot, upstreamOverride);
+export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: string): Promise<BranchFilesResult> {
+  const mergeBaseResult = await getMergeBase(workspaceRoot, upstreamOverride);
 
   const [committed, staged, unstaged, untracked] = await Promise.all([
-    mergeBase ? getCommittedFiles(workspaceRoot, mergeBase) : Promise.resolve([]),
+    mergeBaseResult ? getCommittedFiles(workspaceRoot, mergeBaseResult.mergeBase) : Promise.resolve([]),
     getStagedFiles(workspaceRoot),
     getUnstagedFiles(workspaceRoot),
     getUntrackedFiles(workspaceRoot),
@@ -145,9 +175,11 @@ export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: s
     }
   }
 
-  return Array.from(fileMap.values()).sort((a, b) =>
+  const files = Array.from(fileMap.values()).sort((a, b) =>
     a.relativePath.localeCompare(b.relativePath)
   );
+
+  return { files, label: mergeBaseResult?.label ?? null };
 }
 
 export async function isGitRepo(workspaceRoot: string): Promise<boolean> {

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0] — 2026-07-10
+
+### Added
+- Compare-branch picker (toolbar button) — pick any local/remote branch from a
+  recency-sorted list, or type one in; overrides `myBranch.upstream` for the
+  workspace
+- View header now shows the resolved compare branch
+- Active editor file is highlighted/revealed in the tree, like Explorer
+- Drag a file out of the list onto the editor area or a chat panel
+- "Copy File Name" context menu command
+- "Delete" context menu command (confirms, moves to trash)
+
+### Changed
+- Folder tree is now the default view mode (was flat list)
+
 ## [0.1.0] — 2026-04-02
 
 ### Added

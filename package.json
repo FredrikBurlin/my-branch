@@ -2,7 +2,7 @@
   "name": "my-branch",
   "displayName": "My Branch",
   "description": "Instantly see every file changed on your current branch — committed, staged, unstaged, and untracked — in a clean sidebar view.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "nordiccloudlabs",
   "license": "MIT",
   "galleryBanner": {
@@ -71,6 +71,12 @@
         "category": "My Branch"
       },
       {
+        "command": "myBranch.pickCompareBranch",
+        "title": "Compare Branch...",
+        "icon": "$(git-branch)",
+        "category": "My Branch"
+      },
+      {
         "command": "myBranch.showDeleted",
         "title": "Show Deleted Files",
         "icon": "$(eye)",
@@ -108,13 +114,29 @@
         "category": "My Branch"
       },
       {
+        "command": "myBranch.copyFileName",
+        "title": "Copy File Name",
+        "category": "My Branch"
+      },
+      {
         "command": "myBranch.renameFile",
         "title": "Rename...",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.deleteFile",
+        "title": "Delete",
+        "icon": "$(trash)",
         "category": "My Branch"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "myBranch.pickCompareBranch",
+          "when": "view == myBranch.filesView",
+          "group": "navigation@0"
+        },
         {
           "command": "myBranch.refresh",
           "when": "view == myBranch.filesView",
@@ -158,19 +180,29 @@
           "group": "navigation@3"
         },
         {
-          "command": "myBranch.copyPath",
+          "command": "myBranch.copyFileName",
           "when": "view == myBranch.filesView && viewItem == myBranchFile",
           "group": "copy@1"
         },
         {
-          "command": "myBranch.copyRelativePath",
+          "command": "myBranch.copyPath",
           "when": "view == myBranch.filesView && viewItem == myBranchFile",
           "group": "copy@2"
+        },
+        {
+          "command": "myBranch.copyRelativePath",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "copy@3"
         },
         {
           "command": "myBranch.renameFile",
           "when": "view == myBranch.filesView && viewItem == myBranchFile",
           "group": "modify@1"
+        },
+        {
+          "command": "myBranch.deleteFile",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "z_delete@1"
         }
       ]
     },

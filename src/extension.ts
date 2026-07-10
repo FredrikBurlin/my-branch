@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { BranchFilesProvider, FileItem } from './branchFilesProvider';
-import { getBranchFiles, isGitRepo } from './gitService';
+import { getBranchFiles, invalidateMergeBaseCache, isGitRepo, listBranches } from './gitService';
 import { createWatcher } from './watcher';
 import { BranchFile, ViewMode } from './types';
 
@@ -9,12 +9,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const provider = new BranchFilesProvider();
   let allFiles: BranchFile[] = [];
 
-  context.subscriptions.push(
-    vscode.window.registerTreeDataProvider('myBranch.filesView', provider)
-  );
+  const treeView = vscode.window.createTreeView('myBranch.filesView', {
+    treeDataProvider: provider,
+    dragAndDropController: provider,
+    showCollapseAll: true,
+  });
+  context.subscriptions.push(treeView);
 
   // Restore view mode from previous session
-  const savedMode = context.workspaceState.get<ViewMode>('viewMode', 'flat');
+  const savedMode = context.workspaceState.get<ViewMode>('viewMode', 'tree');
   provider.setViewMode(savedMode);
   await vscode.commands.executeCommand('setContext', 'myBranch:viewMode', savedMode);
 
@@ -46,11 +49,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     await vscode.commands.executeCommand('setContext', 'myBranch:noRepo', false);
 
-    const upstream = vscode.workspace
+    const compareBranch = context.workspaceState.get<string>('compareBranch');
+    const configUpstream = vscode.workspace
       .getConfiguration('myBranch')
       .get<string>('upstream') || undefined;
+    const upstream = compareBranch || configUpstream;
 
-    allFiles = await getBranchFiles(root, upstream);
+    const result = await getBranchFiles(root, upstream);
+    allFiles = result.files;
+    treeView.description = result.label ?? (upstream ? `${upstream} (not found)` : 'no base branch');
     applyFilter();
   }
 
@@ -72,6 +79,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       provider.setViewMode('tree');
       await vscode.commands.executeCommand('setContext', 'myBranch:viewMode', 'tree');
       await context.workspaceState.update('viewMode', 'tree');
+    })
+  );
+
+  // --- Compare branch picker ---
+  context.subscriptions.push(
+    vscode.commands.registerCommand('myBranch.pickCompareBranch', async () => {
+      const root = getWorkspaceRoot();
+      if (!root) return;
+
+      const selection = await pickCompareBranch(root);
+      if (selection === undefined) return;
+
+      if (selection === null) {
+        await context.workspaceState.update('compareBranch', undefined);
+      } else {
+        await context.workspaceState.update('compareBranch', selection);
+      }
+      invalidateMergeBaseCache(root);
+      await refresh();
     })
   );
 
@@ -129,6 +155,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   context.subscriptions.push(
+    vscode.commands.registerCommand('myBranch.copyFileName', (item: FileItem) => {
+      vscode.env.clipboard.writeText(path.basename(item.file.relativePath));
+    })
+  );
+
+  context.subscriptions.push(
     vscode.commands.registerCommand('myBranch.renameFile', async (item: FileItem) => {
       const oldUri = vscode.Uri.file(item.file.absolutePath);
       const oldName = path.basename(item.file.absolutePath);
@@ -144,6 +176,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
       const newUri = vscode.Uri.file(path.join(dir, newName));
       await vscode.workspace.fs.rename(oldUri, newUri, { overwrite: false });
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('myBranch.deleteFile', async (item: FileItem) => {
+      const fileName = path.basename(item.file.relativePath);
+
+      if (item.file.status === 'D') {
+        vscode.window.showInformationMessage(`'${fileName}' is already deleted.`);
+        return;
+      }
+
+      const confirm = await vscode.window.showWarningMessage(
+        `Are you sure you want to delete '${fileName}'?`,
+        { modal: true },
+        'Delete'
+      );
+      if (confirm !== 'Delete') return;
+
+      const uri = vscode.Uri.file(item.file.absolutePath);
+      try {
+        await vscode.workspace.fs.delete(uri, { useTrash: true });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        vscode.window.showErrorMessage(`Failed to delete '${fileName}': ${message}`);
+      }
     })
   );
 
@@ -163,8 +221,67 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context.subscriptions.push(watcher);
   }
 
+  // Highlight the active editor's file in the tree, same as Explorer's auto-reveal
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      const workspaceRoot = getWorkspaceRoot();
+      if (!editor || !workspaceRoot) return;
+
+      const filePath = editor.document.uri.fsPath;
+      if (!filePath.startsWith(workspaceRoot + path.sep)) return;
+
+      const relativePath = path.relative(workspaceRoot, filePath);
+      const node = provider.findNode(relativePath);
+      if (!node) return;
+
+      treeView.reveal(node, { select: true, focus: false, expand: true }).then(undefined, () => {
+        // Element not currently visible in the tree — ignore
+      });
+    })
+  );
+
   // Initial load
   await refresh();
+}
+
+async function pickCompareBranch(root: string): Promise<string | null | undefined> {
+  const branches = await listBranches(root);
+
+  return new Promise((resolve) => {
+    const qp = vscode.window.createQuickPick();
+    qp.placeholder = 'Select a branch to compare against, or type a custom one';
+    qp.items = [{ label: '$(sync) Auto-detect' }, ...branches.map((b) => ({ label: b }))];
+
+    qp.onDidChangeValue((value) => {
+      if (value && !branches.includes(value)) {
+        qp.items = [
+          { label: `$(edit) Use "${value}"` },
+          { label: '$(sync) Auto-detect' },
+          ...branches.filter((b) => b.includes(value)).map((b) => ({ label: b })),
+        ];
+      } else {
+        qp.items = [{ label: '$(sync) Auto-detect' }, ...branches.map((b) => ({ label: b }))];
+      }
+    });
+
+    let resolved = false;
+    qp.onDidAccept(() => {
+      resolved = true;
+      const selected = qp.selectedItems[0];
+      qp.hide();
+      if (!selected) return resolve(undefined);
+      if (selected.label === '$(sync) Auto-detect') return resolve(null);
+      if (selected.label.startsWith('$(edit) Use "')) return resolve(qp.value);
+      resolve(selected.label);
+    });
+
+    qp.onDidHide(() => {
+      if (!resolved) resolve(undefined);
+      qp.dispose();
+    });
+
+    qp.show();
+  });
 }
 
 function getWorkspaceRoot(): string | undefined {
