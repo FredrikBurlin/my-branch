@@ -16,12 +16,18 @@ Sidebar tree view that lists every file changed on the current git branch
   for the view. Builds either a flat list or a folder tree from `BranchFile[]`.
 - `src/watcher.ts` — file-system + `vscode.git` API watchers that trigger
   refresh on commits/staging/branch-switches/saves.
-- `src/types.ts` — `BranchFile`, `FileStatus`, `ViewMode`.
+- `src/types.ts` — `BranchFile`, `FileStatus` (`M`/`A`/`D`/`R`/`U`/`C`),
+  `DiffStat`, `ViewMode`.
 - `out/` — compiled JS (checked in? no — gitignored, build artifact).
-- `my-branch-0.1.0.vsix` — a packaged build sitting in repo root; it is not
-  rebuilt automatically by anything, don't assume it reflects current `src/`.
+- `my-branch-*.vsix` — packaged builds sitting in repo root (`vsce package`
+  output); not rebuilt automatically by anything, don't assume the latest one
+  reflects current `src/`. Stale ones from prior versions aren't cleaned up
+  automatically — fine to leave them, they're gitignored (`*.vsix`).
 - `.sfdx/` — leftover Salesforce DX tooling, gitignored, unrelated to this
   extension. Ignore it.
+- `resources/screenshots/` — README screenshot slots. As of this writing
+  they're placeholders only (see `NOTES.md` in that folder) — no VS Code GUI
+  has been available in any agent session so far to capture real ones.
 
 ## Conventions
 
@@ -67,3 +73,64 @@ Sidebar tree view that lists every file changed on the current git branch
   behind a modal confirmation, matching Explorer's delete UX. Files with
   status `D` (already deleted from disk) are short-circuited with an info
   message instead of attempting a delete.
+- **Don't try to build a custom Collapse All / Expand All toggle.** This was
+  attempted (mutating cached `FolderItem.collapsibleState` + firing a full
+  `onDidChangeTreeData` refresh, swapping two toolbar buttons via a
+  `myBranch:allExpanded` context key) and reverted — it visibly did nothing
+  except swap the icon. VS Code's tree view only applies `collapsibleState`
+  the first time a node is rendered; mutating it later and firing a generic
+  refresh does not re-collapse/re-expand already-rendered nodes. The native
+  `showCollapseAll: true` option is the only reliable collapse mechanism
+  (it operates at the widget level, bypassing the data provider entirely) —
+  there is no API-level "expand all" counterpart, so don't offer one.
+- The active-editor reveal listener guards on `treeView.visible` before
+  calling `.reveal()`. Without that guard, opening any file elsewhere (e.g.
+  clicking a file in Source Control's Changes list) force-switches the
+  sidebar to My Branch, because `reveal()` on a hidden view makes VS Code
+  show that view's container. Explorer's real auto-reveal never does this —
+  it only updates when already visible — so match that, not the naive
+  always-reveal implementation.
+- **Merge-conflict detection**: `git diff --name-status` itself already
+  reports unmerged paths with raw status letter `U` — the same letter our
+  own untracked-file listing (`git ls-files --others`) uses for a completely
+  different meaning. `getBranchFiles` now runs
+  `git diff --name-only --diff-filter=U` separately and reclassifies any
+  match to status `'C'` *after* the normal merge, so real conflicts and
+  plain untracked files never collide under the same badge.
+- **Diff stats are opt-in** (`showDiffStats`, off by default — it's an extra
+  `git diff --numstat` round trip per scope on every refresh). Computed in
+  `gitService.getDiffStats` from three `--numstat` calls (committed/staged/
+  unstaged) merged with the *same* precedence used for status
+  (untracked < committed < staged < unstaged). Untracked files have no diff
+  to numstat against, so their line count comes from reading the file
+  directly off disk (`fs.readFile`, with a null-byte sniff for binary) —
+  deliberately avoids `git diff --no-index`, which exits non-zero whenever
+  there *is* a difference (the normal case here) and would need extra
+  plumbing through `execFileAsync`'s rejected-promise stdout.
+- **"Open Diff"** renders the merge-base side of the diff through a
+  read-only `vscode.workspace.registerTextDocumentContentProvider` on a
+  custom `myBranchGit:` scheme (URI query = JSON `{ref, relativePath}`,
+  content = `git show <ref>:<path>`), rather than writing temp files or
+  reaching into the built-in `vscode.git` extension's private `git:` URI
+  format. `git show` on a path that didn't exist at that ref naturally
+  returns empty via the swallow-errors `git()` helper — which is exactly the
+  right "all lines added" content for new/untracked files.
+- **Multi-select** (`canSelectMany: true`) means context-menu commands can
+  receive a second argument: the full current selection. `resolveFileSelection`
+  in `extension.ts` normalizes `(item, selected?)` into a `FileItem[]`,
+  filtering out any `FolderItem`s that might be selected alongside files in
+  tree mode. Only Copy Path/Relative Path/File Name, Open to the Side, and
+  Stage honor multi-select — Rename and Delete deliberately don't (no sane
+  batch semantics for either).
+
+## Branding assets
+
+- No Marketplace gallery icon is wired up yet (`package.json` has no top-level
+  `"icon"` field). When one is added it must be a **128×128px+ square PNG**
+  with a transparent or brand-colored background, no baked-in text (illegible
+  at list/search thumbnail size), referenced as `"icon": "resources/icon.png"`.
+  `vsce package`/`publish` will fail if that path doesn't exist once wired in.
+- `resources/icon-activity-bar.svg` (already present, used in
+  `viewsContainers.activitybar[0].icon`) must stay a **single-color/monochrome
+  SVG** — VS Code re-tints it per theme, so gradients or multiple fill colors
+  won't render as intended. Roughly a 24×24 viewBox with ~2px padding.

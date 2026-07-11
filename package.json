@@ -2,9 +2,10 @@
   "name": "my-branch",
   "displayName": "My Branch",
   "description": "Instantly see every file changed on your current branch — committed, staged, unstaged, and untracked — in a clean sidebar view.",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "publisher": "nordiccloudlabs",
   "license": "MIT",
+  "icon": "resources/icon.png",
   "galleryBanner": {
     "color": "#1e1e2e",
     "theme": "dark"
@@ -29,8 +30,13 @@
   "engines": {
     "vscode": "^1.93.0"
   },
-  "categories": ["SCM Providers", "Other"],
-  "activationEvents": ["onStartupFinished"],
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {
@@ -89,8 +95,37 @@
         "category": "My Branch"
       },
       {
+        "command": "myBranch.showDiffStats",
+        "title": "Show Diff Stats",
+        "icon": "$(diff)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.hideDiffStats",
+        "title": "Hide Diff Stats",
+        "icon": "$(diff-ignored)",
+        "category": "My Branch"
+      },
+      {
         "command": "myBranch.openToSide",
         "title": "Open to the Side",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.openDiff",
+        "title": "Open Diff",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.stageFiles",
+        "title": "Stage",
+        "icon": "$(add)",
+        "category": "My Branch"
+      },
+      {
+        "command": "myBranch.copyMarkdownList",
+        "title": "Copy as Markdown List",
+        "icon": "$(checklist)",
         "category": "My Branch"
       },
       {
@@ -140,17 +175,17 @@
         {
           "command": "myBranch.refresh",
           "when": "view == myBranch.filesView",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "myBranch.setViewTree",
           "when": "view == myBranch.filesView && myBranch:viewMode == flat",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "myBranch.setViewFlat",
           "when": "view == myBranch.filesView && myBranch:viewMode == tree",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "myBranch.showDeleted",
@@ -161,23 +196,48 @@
           "command": "myBranch.hideDeleted",
           "when": "view == myBranch.filesView && myBranch:showDeleted == true",
           "group": "navigation@1"
+        },
+        {
+          "command": "myBranch.showDiffStats",
+          "when": "view == myBranch.filesView && myBranch:showDiffStats == false",
+          "group": "navigation@2"
+        },
+        {
+          "command": "myBranch.hideDiffStats",
+          "when": "view == myBranch.filesView && myBranch:showDiffStats == true",
+          "group": "navigation@2"
+        },
+        {
+          "command": "myBranch.copyMarkdownList",
+          "when": "view == myBranch.filesView",
+          "group": "z_export@1"
         }
       ],
       "view/item/context": [
         {
-          "command": "myBranch.openToSide",
+          "command": "myBranch.openDiff",
           "when": "view == myBranch.filesView && viewItem == myBranchFile",
           "group": "navigation@1"
         },
         {
-          "command": "myBranch.revealInExplorer",
+          "command": "myBranch.openToSide",
           "when": "view == myBranch.filesView && viewItem == myBranchFile",
           "group": "navigation@2"
         },
         {
-          "command": "myBranch.revealInOS",
+          "command": "myBranch.stageFiles",
           "when": "view == myBranch.filesView && viewItem == myBranchFile",
           "group": "navigation@3"
+        },
+        {
+          "command": "myBranch.revealInExplorer",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "navigation@4"
+        },
+        {
+          "command": "myBranch.revealInOS",
+          "when": "view == myBranch.filesView && viewItem == myBranchFile",
+          "group": "navigation@5"
         },
         {
           "command": "myBranch.copyFileName",

@@ -1,7 +1,8 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as path from 'path';
-import { BranchFile, FileStatus } from './types';
+import * as fs from 'fs/promises';
+import { BranchFile, DiffStat, FileStatus } from './types';
 
 const execFileAsync = promisify(execFile);
 
@@ -146,14 +147,20 @@ async function getUntrackedFiles(workspaceRoot: string): Promise<BranchFile[]> {
     }));
 }
 
+async function getConflictedFiles(workspaceRoot: string): Promise<Set<string>> {
+  const out = await git(['diff', '--name-only', '--diff-filter=U'], workspaceRoot);
+  return new Set(out.split('\n').filter(Boolean));
+}
+
 export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: string): Promise<BranchFilesResult> {
   const mergeBaseResult = await getMergeBase(workspaceRoot, upstreamOverride);
 
-  const [committed, staged, unstaged, untracked] = await Promise.all([
+  const [committed, staged, unstaged, untracked, conflicted] = await Promise.all([
     mergeBaseResult ? getCommittedFiles(workspaceRoot, mergeBaseResult.mergeBase) : Promise.resolve([]),
     getStagedFiles(workspaceRoot),
     getUnstagedFiles(workspaceRoot),
     getUntrackedFiles(workspaceRoot),
+    getConflictedFiles(workspaceRoot),
   ]);
 
   // Track which paths were added on this branch (for net-delete detection)
@@ -175,6 +182,22 @@ export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: s
     }
   }
 
+  // Merge conflicts surface as raw git status 'U' (unmerged) from `git diff
+  // --name-status`, colliding with our own 'U' meaning "untracked". Reclassify
+  // them as 'C' so the two are visually distinguishable.
+  for (const relPath of conflicted) {
+    const existing = fileMap.get(relPath);
+    if (existing) {
+      existing.status = 'C';
+    } else {
+      fileMap.set(relPath, {
+        absolutePath: path.join(workspaceRoot, relPath),
+        relativePath: relPath,
+        status: 'C',
+      });
+    }
+  }
+
   const files = Array.from(fileMap.values()).sort((a, b) =>
     a.relativePath.localeCompare(b.relativePath)
   );
@@ -185,4 +208,86 @@ export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: s
 export async function isGitRepo(workspaceRoot: string): Promise<boolean> {
   const result = await git(['rev-parse', '--git-dir'], workspaceRoot);
   return result !== '';
+}
+
+function parseNumstat(output: string): Map<string, DiffStat> {
+  const map = new Map<string, DiffStat>();
+  for (const line of output.split('\n')) {
+    if (!line.trim()) continue;
+    const [addedStr, deletedStr, ...pathParts] = line.split('\t');
+    let pathField = pathParts.join('\t');
+
+    // Renames show up as "old => new" or "common/{old => new}/suffix"
+    const arrowIdx = pathField.indexOf(' => ');
+    if (arrowIdx !== -1) {
+      pathField = pathField.slice(arrowIdx + 4).replace(/[{}]/g, '');
+    }
+
+    const binary = addedStr === '-' || deletedStr === '-';
+    map.set(pathField.trim(), {
+      added: binary ? 0 : parseInt(addedStr, 10) || 0,
+      deleted: binary ? 0 : parseInt(deletedStr, 10) || 0,
+      binary,
+    });
+  }
+  return map;
+}
+
+async function getUntrackedStats(workspaceRoot: string, relativePaths: string[]): Promise<Map<string, DiffStat>> {
+  const map = new Map<string, DiffStat>();
+  await Promise.all(
+    relativePaths.map(async (rel) => {
+      try {
+        const content = await fs.readFile(path.join(workspaceRoot, rel));
+        if (content.includes(0)) {
+          map.set(rel, { added: 0, deleted: 0, binary: true });
+          return;
+        }
+        const text = content.toString('utf8');
+        const added = text.length === 0 ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+        map.set(rel, { added, deleted: 0, binary: false });
+      } catch {
+        // File may have been removed/renamed between listing and reading — skip it
+      }
+    })
+  );
+  return map;
+}
+
+// Only computed on demand (diff stats are opt-in, hidden by default)
+export async function getDiffStats(
+  workspaceRoot: string,
+  files: BranchFile[],
+  upstreamOverride?: string
+): Promise<Map<string, DiffStat>> {
+  const mergeBaseResult = await getMergeBase(workspaceRoot, upstreamOverride);
+  const untrackedPaths = files.filter((f) => f.status === 'U').map((f) => f.relativePath);
+
+  const [committed, staged, unstaged, untracked] = await Promise.all([
+    mergeBaseResult
+      ? git(['diff', '--numstat', `${mergeBaseResult.mergeBase}..HEAD`], workspaceRoot).then(parseNumstat)
+      : Promise.resolve(new Map<string, DiffStat>()),
+    git(['diff', '--cached', '--numstat'], workspaceRoot).then(parseNumstat),
+    git(['diff', '--numstat'], workspaceRoot).then(parseNumstat),
+    getUntrackedStats(workspaceRoot, untrackedPaths),
+  ]);
+
+  // Same precedence as file-status merging: untracked < committed < staged < unstaged
+  const merged = new Map<string, DiffStat>();
+  for (const map of [untracked, committed, staged, unstaged]) {
+    for (const [relPath, stat] of map) {
+      merged.set(relPath, stat);
+    }
+  }
+  return merged;
+}
+
+export async function getFileContentAtRef(workspaceRoot: string, ref: string, relativePath: string): Promise<string> {
+  // git show returns '' (via the swallow-errors git() helper) when the path
+  // didn't exist at that ref — which is exactly the right empty-diff-side content
+  return git(['show', `${ref}:${relativePath.split(path.sep).join('/')}`], workspaceRoot);
+}
+
+export async function stageFiles(workspaceRoot: string, relativePaths: string[]): Promise<void> {
+  await execFileAsync('git', ['add', '--', ...relativePaths], { cwd: workspaceRoot });
 }

@@ -8,18 +8,37 @@ export class FileItem extends vscode.TreeItem {
 
     this.id = file.relativePath;
     this.label = path.basename(file.relativePath);
-    this.tooltip = file.status === 'R' && file.oldPath
+    this.tooltip = file.status === 'C'
+      ? `${file.relativePath} (merge conflict)`
+      : file.status === 'R' && file.oldPath
       ? `${file.oldPath} → ${file.relativePath}`
       : file.relativePath;
-    this.description = file.status === 'R' && file.oldPath
-      ? `R  ← ${path.basename(file.oldPath)}`
-      : file.status;
+
+    // VS Code already renders a status-letter decoration badge on the right
+    // of any item with a resourceUri (see below) — only repeat the letter
+    // here for statuses that skip resourceUri and so get no such badge.
+    const descriptionParts: string[] = [];
+    if (file.status === 'D' || file.status === 'C') {
+      descriptionParts.push(file.status);
+    }
+    if (file.status === 'R' && file.oldPath) {
+      descriptionParts.push(`← ${path.basename(file.oldPath)}`);
+    }
+    if (file.stat) {
+      descriptionParts.push(file.stat.binary ? '(binary)' : `+${file.stat.added} -${file.stat.deleted}`);
+    }
+    this.description = descriptionParts.join('  ');
 
     if (file.status === 'D') {
       // File may not exist on disk — use ThemeIcon with git deletion color
       this.iconPath = new vscode.ThemeIcon(
         'file',
         new vscode.ThemeColor('gitDecoration.deletedResourceForeground')
+      );
+    } else if (file.status === 'C') {
+      this.iconPath = new vscode.ThemeIcon(
+        'warning',
+        new vscode.ThemeColor('gitDecoration.conflictingResourceForeground')
       );
     } else {
       // resourceUri drives native file icon theme (same as Explorer)
