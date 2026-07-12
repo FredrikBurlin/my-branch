@@ -1,0 +1,11 @@
+{
+  // Pin the editor's TypeScript to the workspace version (see devDependencies,
+  // currently 5.9.3) instead of VS Code's bundled one. VS Code 1.128 bundles
+  // TypeScript 6.0.x, whose language server spuriously reports Node built-in
+  // imports (`'path'`, `'child_process'`, `'fs/promises'`, …) as "Cannot find
+  // name" against @types/node@20 — errors that don't occur under the version
+  // this project actually builds with. Keeping the editor and `tsc` on the
+  // same compiler avoids phantom Problems-panel errors and failed F5 launches.
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true
+}

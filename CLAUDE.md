@@ -45,6 +45,24 @@ Sidebar tree view that lists every file changed on the current git branch
   be done headlessly from a CLI coding-agent session — if you're an agent
   without a VS Code GUI, say so explicitly rather than claiming you verified
   UI behavior.
+- **Editor TypeScript vs build TypeScript — pin to the workspace version.**
+  VS Code bundles its own TypeScript for IntelliSense/the Problems panel,
+  which can be *newer* than this project's `devDependencies` TypeScript that
+  `tsc`/`npm run compile` actually use (seen in the wild: VS Code 1.128
+  bundled TS 6.0.3 vs the project's 5.9.3). The bundled 6.0.x mis-analyzed
+  `@types/node@20` and reported every Node built-in import (`'path'`,
+  `'child_process'`, `'fs/promises'`, …) plus `setTimeout`/`clearTimeout` as
+  phantom "Cannot find name" errors — **none of which `tsc -p ./` reproduces**
+  (it compiles clean). If the Problems panel shows those but the CLI build is
+  green, it's this version skew, *not* a real error and *not* missing
+  `@types/node`. `.vscode/settings.json` pins `typescript.tsdk` to
+  `node_modules/typescript/lib`; the one manual step VS Code gates behind
+  consent is Command Palette → "TypeScript: Select TypeScript Version" → "Use
+  Workspace Version". **Never accept a "Quick Fix → Implement missing
+  function" for these phantom errors** — doing so once stubbed local
+  throwing `setTimeout`/`clearTimeout` into `watcher.ts` that hoisted over the
+  real globals and silently killed the debounce, so the tree stopped
+  refreshing on save/delete.
 
 ## Design points worth knowing before touching the tree view
 

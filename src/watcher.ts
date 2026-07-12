@@ -1,9 +1,9 @@
-import * as vscode from 'vscode';
-import { invalidateMergeBaseCache } from './gitService';
+import * as vscode from "vscode";
+import { invalidateMergeBaseCache } from "./gitService";
 
 export function createWatcher(
   workspaceRoot: string,
-  onRefresh: () => void
+  onRefresh: () => void,
 ): vscode.Disposable {
   const disposables: vscode.Disposable[] = [];
 
@@ -21,7 +21,7 @@ export function createWatcher(
   // Trigger 1: VS Code git extension repo state changes
   // (commits, branch switches, staging via the VS Code UI)
   try {
-    const gitExt = vscode.extensions.getExtension('vscode.git');
+    const gitExt = vscode.extensions.getExtension("vscode.git");
     if (gitExt) {
       const api = gitExt.exports.getAPI(1);
       const repo = api?.repositories?.[0];
@@ -30,10 +30,14 @@ export function createWatcher(
       }
       // If a repository is added later (e.g. opening a folder)
       disposables.push(
-        api?.onDidOpenRepository?.((repo: { state: { onDidChange: (cb: () => void) => vscode.Disposable } }) => {
-          disposables.push(repo.state.onDidChange(debouncedRefresh));
-          debouncedRefresh();
-        }) ?? { dispose: () => undefined }
+        api?.onDidOpenRepository?.(
+          (repo: {
+            state: { onDidChange: (cb: () => void) => vscode.Disposable };
+          }) => {
+            disposables.push(repo.state.onDidChange(debouncedRefresh));
+            debouncedRefresh();
+          },
+        ) ?? { dispose: () => undefined },
       );
     }
   } catch {
@@ -42,20 +46,20 @@ export function createWatcher(
 
   // Trigger 2: File system watchers on .git internals
   const indexWatcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(workspaceRoot, '.git/index')
+    new vscode.RelativePattern(workspaceRoot, ".git/index"),
   );
   disposables.push(indexWatcher);
   disposables.push(indexWatcher.onDidChange(debouncedRefresh));
 
   const headWatcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(workspaceRoot, '.git/HEAD')
+    new vscode.RelativePattern(workspaceRoot, ".git/HEAD"),
   );
   disposables.push(headWatcher);
   disposables.push(headWatcher.onDidChange(headRefresh));
 
   // Also watch packed-refs and refs/heads for branch operations
   const refsWatcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(workspaceRoot, '.git/refs/heads/**')
+    new vscode.RelativePattern(workspaceRoot, ".git/refs/heads/**"),
   );
   disposables.push(refsWatcher);
   disposables.push(refsWatcher.onDidChange(headRefresh));
@@ -65,9 +69,7 @@ export function createWatcher(
   disposables.push(vscode.workspace.onDidSaveTextDocument(debouncedRefresh));
 
   // Trigger 4: Workspace folder changes
-  disposables.push(
-    vscode.workspace.onDidChangeWorkspaceFolders(headRefresh)
-  );
+  disposables.push(vscode.workspace.onDidChangeWorkspaceFolders(headRefresh));
 
   return vscode.Disposable.from(...disposables);
 }

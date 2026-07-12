@@ -147,21 +147,27 @@ async function getUntrackedFiles(workspaceRoot: string): Promise<BranchFile[]> {
     }));
 }
 
-async function getConflictedFiles(workspaceRoot: string): Promise<Set<string>> {
-  const out = await git(['diff', '--name-only', '--diff-filter=U'], workspaceRoot);
-  return new Set(out.split('\n').filter(Boolean));
-}
-
 export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: string): Promise<BranchFilesResult> {
   const mergeBaseResult = await getMergeBase(workspaceRoot, upstreamOverride);
 
-  const [committed, staged, unstaged, untracked, conflicted] = await Promise.all([
+  const [committed, staged, unstaged, untracked] = await Promise.all([
     mergeBaseResult ? getCommittedFiles(workspaceRoot, mergeBaseResult.mergeBase) : Promise.resolve([]),
     getStagedFiles(workspaceRoot),
     getUnstagedFiles(workspaceRoot),
     getUntrackedFiles(workspaceRoot),
-    getConflictedFiles(workspaceRoot),
   ]);
+
+  // Merge conflicts surface as raw git status 'U' (unmerged) from `git diff
+  // --name-status`, colliding with our own 'U' meaning "untracked". Untracked
+  // files can never appear in a tracked-file diff, so any 'U' in `unstaged` is
+  // unambiguously a real conflict — reclassify to 'C' here, before merging,
+  // instead of spending a second `git diff --diff-filter=U` call to recompute
+  // the same set.
+  for (const file of unstaged) {
+    if (file.status === 'U') {
+      file.status = 'C';
+    }
+  }
 
   // Track which paths were added on this branch (for net-delete detection)
   const addedOnBranch = new Set(
@@ -182,22 +188,6 @@ export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: s
     }
   }
 
-  // Merge conflicts surface as raw git status 'U' (unmerged) from `git diff
-  // --name-status`, colliding with our own 'U' meaning "untracked". Reclassify
-  // them as 'C' so the two are visually distinguishable.
-  for (const relPath of conflicted) {
-    const existing = fileMap.get(relPath);
-    if (existing) {
-      existing.status = 'C';
-    } else {
-      fileMap.set(relPath, {
-        absolutePath: path.join(workspaceRoot, relPath),
-        relativePath: relPath,
-        status: 'C',
-      });
-    }
-  }
-
   const files = Array.from(fileMap.values()).sort((a, b) =>
     a.relativePath.localeCompare(b.relativePath)
   );
@@ -205,9 +195,18 @@ export async function getBranchFiles(workspaceRoot: string, upstreamOverride?: s
   return { files, label: mergeBaseResult?.label ?? null };
 }
 
+// Once a root is confirmed to be a git repo, stop re-checking — that can't
+// change short of deleting .git, whereas a plain folder becoming a repo
+// (`git init` after opening it) is the common case worth still detecting, so
+// a negative result is never cached.
+const gitRepoCache = new Set<string>();
+
 export async function isGitRepo(workspaceRoot: string): Promise<boolean> {
+  if (gitRepoCache.has(workspaceRoot)) return true;
   const result = await git(['rev-parse', '--git-dir'], workspaceRoot);
-  return result !== '';
+  const isRepo = result !== '';
+  if (isRepo) gitRepoCache.add(workspaceRoot);
+  return isRepo;
 }
 
 function parseNumstat(output: string): Map<string, DiffStat> {
@@ -282,7 +281,15 @@ export async function getDiffStats(
   return merged;
 }
 
+// ref is always the leading characters of the combined `ref:path` argument
+// below; restricting its shape to SHA/HEAD/empty stops it from being parsed
+// as a git option (e.g. `--output=`) if this ever gets fed something other
+// than a value this module computed itself — the content provider that calls
+// this is registered on a scheme any extension or command URI can invoke.
+const SAFE_REF_PATTERN = /^([0-9a-f]{4,40}|HEAD)?$/;
+
 export async function getFileContentAtRef(workspaceRoot: string, ref: string, relativePath: string): Promise<string> {
+  if (!SAFE_REF_PATTERN.test(ref)) return '';
   // git show returns '' (via the swallow-errors git() helper) when the path
   // didn't exist at that ref — which is exactly the right empty-diff-side content
   return git(['show', `${ref}:${relativePath.split(path.sep).join('/')}`], workspaceRoot);

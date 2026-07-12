@@ -2,7 +2,7 @@
   "name": "my-branch",
   "displayName": "My Branch",
   "description": "Instantly see every file changed on your current branch — committed, staged, unstaged, and untracked — in a clean sidebar view.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "publisher": "nordiccloudlabs",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -53,7 +53,8 @@
         {
           "id": "myBranch.filesView",
           "name": "My Branch",
-          "contextualTitle": "My Branch"
+          "contextualTitle": "My Branch",
+          "icon": "resources/icon-activity-bar.svg"
         }
       ]
     },
@@ -290,7 +291,7 @@
     "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^20.19.43",
     "@types/vscode": "^1.93.0",
     "typescript": "^5.4.0"
   }

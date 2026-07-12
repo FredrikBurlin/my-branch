@@ -7,3 +7,7 @@ tsconfig.json
 node_modules/**
 .sfdx/**
 *.vsix
+# vsce rewrites README-relative image links to GitHub raw URLs at publish
+# time (see package.json's `repository` field), so the Marketplace listing
+# doesn't need these bundled — keeps the installed package small.
+resources/screenshots/**

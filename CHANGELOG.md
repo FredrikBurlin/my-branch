@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0] — 2026-07-12
+
+### Changed
+
+- Merge-conflict detection no longer spends a dedicated `git diff
+--diff-filter=U` call — conflicts are now identified directly from the
+  unstaged diff that's already fetched on every refresh
+- The "is this a git repository?" check is now cached per workspace root
+  instead of re-run on every refresh (including on every file save)
+- Packaged extension no longer bundles `resources/screenshots/`; the
+  Marketplace listing renders them from GitHub instead (via the
+  `repository` field in `package.json`), shrinking the installed package
+
+### Fixed
+
+- The `myBranchGit:` diff-content provider now validates that `ref` looks
+  like a commit SHA/`HEAD`/empty before using it in a git command, closing
+  a git argument-injection gap that was reachable if anything other than
+  this extension's own "Open Diff" command opened a crafted `myBranchGit:`
+  URI
+
 ## [0.3.0] — 2026-07-10
 
 ### Added
